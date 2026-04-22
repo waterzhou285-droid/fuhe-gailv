@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>💕 复合概率评估器 · 深度版</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #1a1a2e 100%);
+      color: #e8e8e8;
+      min-height: 100vh;
+      padding: 20px 16px;
+    }
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+    }
+    h1 {
+      text-align: center;
+      font-size: 1.7rem;
+      margin-bottom: 6px;
+      background: linear-gradient(90deg, #f472b6, #a78bfa, #60a5fa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .subtitle {
+      text-align: center;
+      color: #94a3b8;
+      font-size: 0.85rem;
+      margin-bottom: 24px;
+    }
+    .progress-steps {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+    .step {
+      width: 32px;
+      height: 6px;
+      border-radius: 3px;
+      background: rgba(148,163,184,0.2);
+      transition: all 0.3s;
+    }
+    .step.active {
+      background: linear-gradient(90deg, #f472b6, #a78bfa);
+    }
+    .step.completed {
+      background: #34d399;
+    }
+    .section {
+      background: rgba(30,41,59,0.6);
+      border: 1px solid rgba(148,163,184,0.15);
+      border-radius: 16px;
+      padding: 22px;
+      margin-bottom: 16px;
+      display: none;
+    }
+    .section.active {
+      display: block;
+      animation: fadeIn 0.3s ease;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .section h3 {
+      font-size: 1.1rem;
+      color: #a78bfa;
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .question {
+      margin-bottom: 20px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid rgba(148,163,184,0.1);
+    }
+    .question:last-child {
+      margin-bottom: 0;
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+    .question-label {
+      font-size: 0.9rem;
+      color: #e2e8f0;
+      margin-bottom: 12px;
+      display: block;
+      font-weight: 500;
+    }
+    .question-hint {
+      font-size: 0.78rem;
+      color: #64748b;
+      margin-bottom: 10px;
+      display: block;
+    }
+    .options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .option-btn {
+      padding: 10px 16px;
+      border: 1px solid rgba(148,163,184,0.25);
+      border-radius: 10px;
+      background: rgba(15,23,42,0.4);
+      color: #94a3b8;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-align: left;
+      flex: 1;
+      min-width: 120px;
+    }
+    .option-btn:hover {
+      border-color: #a78bfa;
+      color: #a78bfa;
+      background: rgba(167,139,250,0.1);
+    }
+    .option-btn.selected {
+      background: linear-gradient(135deg, rgba(244,114,182,0.15), rgba(167,139,250,0.15));
+      border-color: #f472b6;
+      color: #f472b6;
+    }
+    .nav-btns {
+      display: flex;
+      gap: 12px;
+      margin-top: 24px;
+    }
+    .btn {
+      flex: 1;
+      padding: 14px 20px;
+      border: none;
+      border-radius: 12px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #f472b6, #a78bfa);
+      color: white;
+    }
+    .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+    .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+    .btn-secondary {
+      background: rgba(148,163,184,0.15);
+      color: #94a3b8;
+      border: 1px solid rgba(148,163,184,0.25);
+    }
+    .btn-secondary:hover { background: rgba(148,163,184,0.25); }
+    .result-section {
+      display: none;
+      background: linear-gradient(135deg, rgba(244,114,182,0.08), rgba(167,139,250,0.08));
+      border: 1px solid rgba(244,114,182,0.2);
+    }
+    .result-section.show { display: block; }
+    .probability-display {
+      text-align: center;
+      padding: 28px 0;
+    }
+    .probability-value {
+      font-size: 4.5rem;
+      font-weight: 800;
+      background: linear-gradient(90deg, #f472b6, #a78bfa, #60a5fa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1;
+    }
+    .probability-label {
+      color: #94a3b8;
+      font-size: 1rem;
+      margin-top: 8px;
+    }
+    .confidence-pill {
+      display: inline-block;
+      background: rgba(52,211,153,0.15);
+      color: #34d399;
+      padding: 6px 16px;
+      border-radius: 20px;
+      font-size: 0.85rem;
+      margin-top: 12px;
+    }
+    .progress-bar {
+      height: 10px;
+      background: rgba(148,163,184,0.15);
+      border-radius: 5px;
+      margin-top: 16px;
+      overflow: hidden;
+      max-width: 400px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #f472b6, #a78bfa, #60a5fa);
+      border-radius: 5px;
+      transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .result-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+      margin-top: 20px;
+    }
+    .result-card {
+      background: rgba(15,23,42,0.5);
+      padding: 16px;
+      border-radius: 12px;
+      text-align: center;
+    }
+    .result-card-label {
+      font-size: 0.75rem;
+      color: #64748b;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .result-card-value {
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+    .factors-section {
+      margin-top: 20px;
+    }
+    .factor-item {
+      display: flex;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid rgba(148,163,184,0.1);
+    }
+    .factor-item:last-child { border-bottom: none; }
+    .factor-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.1rem;
+      margin-right: 12px;
+    }
+    .factor-positive { background: rgba(52,211,153,0.15); }
+    .factor-negative { background: rgba(248,113,113,0.15); }
+    .factor-neutral { background: rgba(251,191,36,0.15); }
+    .factor-info {
+      flex: 1;
+    }
+    .factor-name {
+      font-size: 0.88rem;
+      color: #e2e8f0;
+      font-weight: 500;
+    }
+    .factor-desc {
+      font-size: 0.75rem;
+      color: #64748b;
+      margin-top: 2px;
+    }
+    .factor-score {
+      font-size: 0.95rem;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 20px;
+    }
+    .score-pos { color: #34d399; }
+    .score-neg { color: #f87171; }
+    .score-neu { color: #fbbf24; }
+    .advice-section {
+      background: linear-gradient(135deg, rgba(59,130,246,0.08), rgba(139,92,246,0.08));
+      border: 1px solid rgba(59,130,246,0.15);
+      border-radius: 12px;
+      padding: 20px;
+      margin-top: 20px;
+    }
+    .advice-section h4 {
+      color: #60a5fa;
+      font-size: 1rem;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .advice-item {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 12px;
+      padding: 12px;
+      background: rgba(15,23,42,0.4);
+      border-radius: 8px;
+    }
+    .advice-item:last-child { margin-bottom: 0; }
+    .advice-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #f472b6, #a78bfa);
+      color: white;
+      font-size: 0.75rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .advice-text {
+      font-size: 0.85rem;
+      color: #cbd5e1;
+      line-height: 1.6;
+    }
+    .warning-box {
+      background: rgba(251,191,36,0.1);
+      border: 1px solid rgba(251,191,36,0.2);
+      border-radius: 10px;
+      padding: 14px;
+      margin-top: 16px;
+    }
+    .warning-box h5 {
+      color: #fbbf24;
+      font-size: 0.88rem;
+      margin-bottom: 8px;
+    }
+    .warning-box p {
+      font-size: 0.8rem;
+      color: #94a3b8;
+      line-height: 1.5;
+    }
+    .footer {
+      text-align: center;
+      color: #64748b;
+      font-size: 0.75rem;
+      margin-top: 28px;
+      padding-bottom: 20px;
+    }
+    .section-intro {
+      background: linear-gradient(135deg, rgba(244,114,182,0.1), rgba(167,139,250,0.1));
+      border: 1px solid rgba(244,114,182,0.15);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 20px;
+      font-size: 0.85rem;
+      color: #cbd5e1;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>💕 复合概率评估器</h1>
+    <p class="subtitle">深度版 · 15个维度 · 100,000次蒙特卡洛模拟</p>
+
+    <!-- 进度指示器 -->
+    <div class="progress-steps">
+      <div class="step active" id="step1"></div>
+      <div class="step" id="step2"></div>
+      <div class="step" id="step3"></div>
+      <div class="step" id="step4"></div>
+      <div class="step" id="step5"></div>
+    </div>
+
+    <!-- 第一步：感情基础 -->
+    <div class="section active" id="section1">
+      <div class="section-intro">
+        💝 这部分评估你们曾经的感情质量。感情基础越好，复合的"底子"越厚。
+      </div>
+      <h3>第一部分：感情基础</h3>
+      
+      <div class="question">
+        <label class="question-label">1. 你们在一起多久？</label>
+        <div class="options" data-question="duration">
+          <button class="option-btn" data-value="1">不到3个月</button>
+          <button class="option-btn" data-value="2">3-6个月</button>
+          <button class="option-btn" data-value="3">6-12个月</button>
+          <button class="option-btn" data-value="4">1-2年</button>
+          <button class="option-btn" data-value="5">2年以上</button>
+        </div>
+      </div>
+
+      <div class="question">
+        <label class="question-label">2. 分手前，你们感情最好的时期是什么状态？</label>
+        <div class="options" data-question="peakQuality">
+          <button class="option-btn" data-value="1">没什么特别甜的时期</button>
+          <button class="option-btn" data-value="2">有过几段开心时光</button>
+          <button class="option-btn" data-value="3">整体还不错，有小摩擦</button>
+          <button class="option-btn" data-value="4">很甜蜜，经常互相表达爱意</button>
+          <button class="option-btn" data-value="5">非常深，彼此认定是未来伴侣</button>
+        </div>
+      </div>
+
+      <div class="question">
+        <label class="question-label">3. 你们有没有共同的美好回忆/仪式感？</label>
+        <span class="question-hint">比如专属昵称、纪念日、共同养宠物、一起旅行等</span>
+        <div class="options" data-question="sharedMemories">
+          <button class="option-btn" data-value="1">几乎没有</button>
+          <button class="option-btn" data-value="2">有一些，但不深刻</button>
+          <button class="option-btn" data-value="3">有几个特别的回忆</button>
+          <button class="option-btn" data-value="4">很多，经常提起</button>
+          <button class="option-btn" data-value="5">有很深的羁绊和专属记忆</button>
+        </div>
+      </div>
+
+      <div class="nav-btns">
+        <div></div>
+        <button class="btn btn-primary" onclick="nextSection(2)">下一步 →</button>
+      </div>
+    </div>
+
+    <!-- 第二步：分手详情 -->
+    <div class="section" id="section2">
+      <div class="section-intro">
+        💔 分手的方式和原因，很大程度上决定了复合的难度。有些伤害可以修复，有些很难。
+      </div>
+      <h3>第二部分：分手详情</h3>
+
+      <div class="question">
+        <label class="question-label">4. 是谁提的分手？</label>
+        <div class="options" data-question="initiator">
+          <button class="option-btn" data-value="1">对方提的，很决绝</button>
+          <button class="option-btn" data-value="2">对方提的，但犹豫过</button>
+          <button class="option-btn" data-value="3">我提的</button>
+          <button class="option-btn" data-value="4">双方都有意，和平分手</button>
+          <button class="option-btn" data-value="5">一时冲动/赌气分手</button>
+        </div>
+      </div>
+
+      <div class="question">
+        <label class="question-label">5. 分手的主要原因是什么？</label>
+        <div class="options" data-question="breakupReason">
+          <button class="option-btn" data-value="1">出轨/背叛/欺骗（实锤）</button>
+          <button class="option-btn" data-value="2">出轨/暧昧（发现苗头）</button>
+          <button class="option-btn" data-value="3">性格不合/经常吵架</button>
+          <button class="option-btn" data-value="4">异地/距离问题</button>
+          <button class="option-btn" data-value="5">家庭/父母强烈反对</button>
+          <button class="option-btn" data-value="6">未来发展/人生规划不同</button>
+          <button class="option-btn" data-value="7">感情淡了/没感觉了</button>
+          <button class="option-btn" data-value="8">压力太大（工作/经济）</button>
+        </div>
+      </div>
+
+      <div class="question">
+        <label class="question-label">6. 分手后的第一时间，你们的状态是？</label>
+        <div class="options" data-question="postBreakup">
+          <button class="option-btn" data-value="1">互相拉黑/删除，老死不相往来</button>
+          <button class="option-btn" data-value="2">大吵一架，说了很伤人的话</button>
+          <button class="option-btn" data-value="3">冷静分手，没有纠缠</button>
+          <button class="option-btn" data-value="4">我纠缠过/求复合过</button>
+          <button class="option-btn" data-value="5">对方纠缠过/求复合过</button>
+        </div>
+      </div>
+
+      <div class="nav-btns">
+        <button class="btn btn-secondary" onclick="prevSection(1)">← 上一步</button>
+        <button class="btn btn-primary" onclick="nextSection(3)">下一步 →</button>
+      </div>
+    </div>
+
+    <!-- 第三步：当前互动 -->
+    <div class="section" id="section3">
+      <div class="section-intro">
+        📱 分开后的互动模式，是判断复合可能性的最重要指标。注意细节，细节会说话。
+      </div>
+      <h3>第三部分：当前互动模式</h3>
+
+      <div class="question">
+        <label class="question-label">7. 分开多久了？</label>
+        <div class="options" data-question="timeApart">
+          <button class="option-btn" data-value="1">不到1个月</button>
+          <button class="option-btn" data-value="2">1-3个月</button>
+          <button class="option-btn" data-value="3">3-6个月</button>
+          <button class="option-btn" data-value="4">6-12个月</button>
+          <button class="option-btn" data-value="5">1年以上</button>
+        </div>
+      </div>
+
+      <div class="question">
+        <label class="question-label">8. 现在谁主动多？</label>
+        <span class="question-hint">包括发消息、打电话、约见面等所有主动联系</span>
+        <div class="options" data-question="initiative">
+          <button class="option-btn" data-value="1">几乎全是我在主动</button>
+          <button class="option-btn" data-value="2">我主动多，偶尔他回应</button>
+          <button class="option-btn" data-value="3">差不多，互相都有主动</button>
+          <button class="option-btn" data-value="4">他主动多，我回应</button>
+          <button class="option-btn" data-value="5">几乎全是他在主动</button>
+        </div>
+      </div>
+
+      <div class="question">
+        <label class="question-label">9. 他回复你消息的速度和态度？</label>
+        <div class="options" data-question="response">
+          <button class="option-btn" data-value="1">经常不回/敷衍/很冷淡</button>
+          <button class="option-btn" data-value="2">几小时后才回，比较客气</button>
+          <button class="option-btn" data-value="3">正常回复，不冷不热</button>
+          <button class="option-btn" data-value="4">回复较快，会延伸话题</button>
+          <button class="option-btn" data-value="5">秒回/主动找话题/很热情</button>
+        </div>
+      </div>
+
+      <div class="question">
+        <label class="question-label">10. 见面时他的状态？</label>
+        <span class="question-hint">如果你们还会见面的话</span>
+        <div class="options" data-question="inPerson">
+          <button class="option-btn" data-value="1">避免见面/见面很尴尬</button>
+          <button class="option-btn" data-value="2">客气但保持距离</button>
+          <button class="option-btn" data-value="3">正常聊天，像普通朋友</button>
+          <button class="option-btn" data-value="4">比较热情，会关心你</button>
+          <button class="option-btn" data-value="5">很亲密，像没分手一样</button>
+        </div>
+      </div>
+
+      <div class="nav-btns">
+        <button class="btn btn-secondary" onclick="prevSection(2)">← 上一步</button>
+        <button class="btn btn-primary" onclick="nextSection(4)">下一步 →</button>
+      </div>
+    </div>
+
+    <!-- 第四步：深层信号 -->
+    <div class="section" id="section4">
+      <div class="section-intro">
+        🔍 这些细节往往被忽略，但它们能揭示对方的真实想法。诚实地回答。
+      </div>
+      <h3>第四部分：深层信号</h3>
+
+      <div class="question">
+        <label class="question-label">11. 他有没有在社交平台发一些"暗示性"内容？</label>
+        <span class="question-hint">比如伤感的歌、回忆过去、情感语录等</span>
+        <div class="options" data-question="socialHints">
+          <button class="option-btn" data-value="1">没有，或者完全看不出发给你</button>
+          <button class="option-btn" data-value="2">偶尔有，但不明显</button>
+          <button class="option-btn" data-value="3">有一些，感觉像是发给你看的</button>
+          <button class="option-btn" data-value="4">比较明显，共同朋友都觉得是</button>
+          <button class="option-btn" data-value="5">非常直接，明显是给你看的</button>
+        </div>
+      </div>
+
+      <div class="question">
+        <label class="question-label">12. 他有没有保留你们的"痕迹"？</label>
+        <span class="question-hint">比如没删合照、还在用你送的东西、留着聊天记录等</span>
+        <div class="options" data-question="keepsakes">
+          <button class="option-btn" data-value="1">全删了/扔了，像要彻底断干净</button>
+          <button class="option-btn" data-value="2">大部分删了，留了一点</button>
+          <button class="option-btn" data-value="3">不清楚，没注意</button>
+          <button class="option-btn" data-value="4">明显留着一些东西</button>
+          <button class="option-btn" data-value="5">很珍惜，经常提起/使用</button>
+        </div>
+      </div>
+
+      <div class="question">
+        <label class="question-label">13. 他身边有没有新的人？</label>
+        <div class="options" data-question="newPerson">
+          <button class="option-btn" data-value="1">确定有新对象了</button>
+          <button class="option-btn" data-value="2">有暧昧对象，在接触中</button>
+          <button class="option-btn" data-value="3">不确定，可能有</button>
+          <button class="option-btn" data-value="4">应该没有，没听说</button>
+          <button class="option-btn" data-value="5">确定没有，他单身</button>
+        </div>
+      </div>
+
+      <div class="nav-btns">
+        <button class="btn btn-secondary" onclick="prevSection(3)">← 上一步</button>
+        <button class="btn btn-primary" onclick="nextSection(5)">下一步 →</button>
+      </div>
+    </div>
+
+    <!-- 第五步：你的状态 -->
+    <div class="section" id="section5">
+      <div class="section-intro">
+        🌱 最后，关于你自己。复合不是一个人的事，你的状态和成长同样重要。
+      </div>
+      <h3>第五部分：你的状态</h3>
+
+      <div class="question">
+        <label class="question-label">14. 当初导致分手的问题，你改变了吗？</label>
+        <div class="options" data-question="personalChange">
+          <button class="option-btn" data-value="1">没有，我觉得不是我的问题</button>
+          <button class="option-btn" data-value="2">想改但还没做到</button>
+          <button class="option-btn" data-value="3">在努力改变，有进步</button>
+          <button class="option-btn" data-value="4">基本解决了，有明显变化</button>
+          <button class="option-btn" data-value="5">脱胎换骨，完全不一样了</button>
+        </div>
+      </div>
+
+      <div class="question">
+        <label class="question-label">15. 你对复合的真实想法是？</label>
+        <span class="question-hint">诚实地面对自己</span>
+        <div class="options" data-question="trueDesire">
+          <button class="option-btn" data-value="1">主要是执念/不甘心</button>
+          <button class="option-btn" data-value="2">习惯有他，害怕孤独</button>
+          <button class="option-btn" data-value="3">觉得可以试试，不强求</button>
+          <button class="option-btn" data-value="4">挺想复合的，会主动争取</button>
+          <button class="option-btn" data-value="5">非常确定，非他不可</button>
+        </div>
+      </div>
+
+      <div class="nav-btns">
+        <button class="btn btn-secondary" onclick="prevSection(4)">← 上一步</button>
+        <button class="btn btn-primary" onclick="calculate()">开始评估 🎯</button>
+      </div>
+    </div>
+
+    <!-- 结果区域 -->
+    <div class="section result-section" id="resultSection">
+      <div class="probability-display">
+        <div class="probability-value" id="probValue">--%</div>
+        <div class="probability-label">复合成功概率</div>
+        <div class="confidence-pill" id="confidencePill">置信区间: --%</div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="probBar" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="result-grid">
+        <div class="result-card">
+          <div class="result-card-label">评估维度</div>
+          <div class="result-card-value">15个</div>
+        </div>
+        <div class="result-card">
+          <div class="result-card-label">模拟次数</div>
+          <div class="result-card-value">100,000</div>
+        </div>
+        <div class="result-card">
+          <div class="result-card-label">关键因子</div>
+          <div class="result-card-value" id="keyFactor">--</div>
+        </div>
+        <div class="result-card">
+          <div class="result-card-label">建议策略</div>
+          <div class="result-card-value" id="strategy">--</div>
+        </div>
+      </div>
+
+      <div class="factors-section" id="factorsSection">
+        <!-- 动态生成 -->
+      </div>
+
+      <div class="advice-section" id="adviceSection">
+        <h4>💡 个性化建议</h4>
+        <div id="adviceList"></div>
+      </div>
+
+      <div class="warning-box" id="warningBox" style="display: none;">
+        <h5>⚠️ 风险提示</h5>
+        <p id="warningText"></p>
+      </div>
+
+      <div class="nav-btns" style="margin-top: 24px;">
+        <button class="btn btn-secondary" onclick="resetAll()">重新评估</button>
+        <button class="btn btn-primary" onclick="window.print()">保存结果</button>
+      </div>
+    </div>
+
+    <div class="footer">
+      基于蒙特卡洛模拟算法 · 100,000次随机抽样 · 仅供参考 💕
+    </div>
+  </div>
+
+<script>
+  const answers = {};
+  let currentSection = 1;
+
+  // 选项点击事件
+  document.querySelectorAll('.options').forEach(group => {
+    const question = group.dataset.question;
+    group.querySelectorAll('.option-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        group.querySelectorAll('.option-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        answers[question] = parseInt(btn.dataset.value);
+      });
+    });
+  });
+
+  function nextSection(n) {
+    // 检查当前section是否已回答
+    const currentSec = document.getElementById('section' + currentSection);
+    const questions = currentSec.querySelectorAll('.options');
+    for (let q of questions) {
+      if (!answers[q.dataset.question]) {
+        alert('请回答所有问题后再继续~');
+        return;
+      }
+    }
+
+    document.getElementById('section' + currentSection).classList.remove('active');
+    document.getElementById('step' + currentSection).classList.remove('active');
+    document.getElementById('step' + currentSection).classList.add('completed');
+    
+    currentSection = n;
+    document.getElementById('section' + currentSection).classList.add('active');
+    document.getElementById('step' + currentSection).classList.add('active');
+    
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function prevSection(n) {
+    document.getElementById('section' + currentSection).classList.remove('active');
+    document.getElementById('step' + currentSection).classList.remove('active');
+    
+    currentSection = n;
+    document.getElementById('section' + currentSection).classList.add('active');
+    document.getElementById('step' + currentSection).classList.remove('completed');
+    document.getElementById('step' + currentSection).classList.add('active');
+    
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function calculate() {
+    // 检查最后一section
+    const currentSec = document.getElementById('section5');
+    const questions = currentSec.querySelectorAll('.options');
+    for (let q of questions) {
+      if (!answers[q.dataset.question]) {
+        alert('请回答所有问题后再开始评估~');
+        return;
+      }
+    }
+
+    // 运行蒙特卡洛模拟
+    const result = runMonteCarlo(answers);
+    displayResult(result);
+  }
+
+  function runMonteCarlo(answers) {
+    const iterations = 100000;
+    const results = [];
+    
+    // 基础概率
+    let baseProb = 0.40;
+    
+    // 因子权重配置
+    const weights = {
+      // 感情基础 (共+25%)
+      duration: { values: [0.02, 0.04, 0.06, 0.08, 0.10] },
+      peakQuality: { values: [0.02, 0.04, 0.06, 0.08, 0.10] },
+      sharedMemories: { values: [0.01, 0.02, 0.03, 0.04, 0.05] },
+      
+      // 分手详情 (±20%)
+      initiator: { values: [-0.08, -0.04, 0.02, 0.00, 0.06] },
+      breakupReason: { 
+        values: [-0.20, -0.08, -0.06, -0.04, -0.10, -0.05, -0.12, -0.04] 
+      },
+      postBreakup: { values: [-0.10, -0.06, 0.00, -0.04, 0.04] },
+      
+      // 当前互动 (±25%)
+      timeApart: { values: [0.06, 0.04, 0.00, -0.04, -0.08] },
+      initiative: { values: [-0.08, -0.04, 0.00, 0.04, 0.08] },
+      response: { values: [-0.10, -0.04, 0.00, 0.04, 0.10] },
+      inPerson: { values: [-0.08, -0.04, 0.00, 0.06, 0.10] },
+      
+      // 深层信号 (±20%)
+      socialHints: { values: [0.00, 0.02, 0.04, 0.06, 0.08] },
+      keepsakes: { values: [-0.06, -0.02, 0.00, 0.04, 0.08] },
+      newPerson: { values: [-0.15, -0.08, -0.04, 0.02, 0.06] },
+      
+      // 你的状态 (+15%)
+      personalChange: { values: [-0.04, -0.02, 0.02, 0.06, 0.10] },
+      trueDesire: { values: [-0.06, -0.02, 0.02, 0.06, 0.08] }
+    };
+    
+    // 计算基础调整
+    for (const [key, config] of Object.entries(weights)) {
+      const val = answers[key];
+      if (val && config.values[val - 1] !== undefined) {
+        baseProb += config.values[val - 1];
+      }
+    }
+    
+    // 运行模拟
+    for (let i = 0; i < iterations; i++) {
+      let prob = baseProb;
+      // 添加随机扰动（模拟现实不确定性）
+      prob += (Math.random() - 0.5) * 0.18;
+      // 限制范围
+      prob = Math.max(0.03, Math.min(0.97, prob));
+      results.push(prob);
+    }
+    
+    // 计算统计量
+    const sorted = [...results].sort((a, b) => a - b);
+    const mean = results.reduce((a, b) => a + b, 0) / iterations;
+    const p10 = sorted[Math.floor(iterations * 0.10)];
+    const p90 = sorted[Math.floor(iterations * 0.90)];
+    
+    // 找出关键因子（影响最大的）
+    const factorImpacts = [
+      { name: '感情基础', score: (answers.peakQuality + answers.duration) / 2, weight: 0.25 },
+      { name: '当前互动', score: (answers.response + answers.inPerson + answers.initiative) / 3, weight: 0.25 },
+      { name: '分手原因', score: 6 - Math.abs(weights.breakupReason.values[answers.breakupReason - 1] * 10), weight: 0.20 },
+      { name: '深层信号', score: (answers.socialHints + answers.keepsakes + (6 - answers.newPerson)) / 3, weight: 0.20 },
+      { name: '你的状态', score: (answers.personalChange + answers.trueDesire) / 2, weight: 0.15 }
+    ];
+    
+    const keyFactor = factorImpacts.reduce((a, b) => 
+      (a.score * a.weight) < (b.score * b.weight) ? a : b
+    ).name;
+    
+    // 确定策略
+    let strategy = '观望';
+    if (mean > 0.65) strategy = '主动推进';
+    else if (mean > 0.45) strategy = '创造机会';
+    else if (mean > 0.30) strategy = '先做朋友';
+    else if (mean > 0.15) strategy = '缓慢重建';
+    else strategy = '建议放下';
+    
+    return {
+      mean: mean * 100,
+      p10: p10 * 100,
+      p90: p90 * 100,
+      keyFactor,
+      strategy,
+      answers,
+      factorImpacts
+    };
+  }
+
+  function displayResult(result) {
+    // 显示概率
+    document.getElementById('probValue').textContent = result.mean.toFixed(1) + '%';
+    document.getElementById('confidencePill').textContent = 
+      `置信区间: ${result.p10.toFixed(1)}% ~ ${result.p90.toFixed(1)}%`;
+    document.getElementById('keyFactor').textContent = result.keyFactor;
+    document.getElementById('strategy').textContent = result.strategy;
+    
+    // 进度条动画
+    setTimeout(() => {
+      document.getElementById('probBar').style.width = result.mean + '%';
+    }, 200);
+    
+    // 生成因子分析
+    generateFactors(result);
+    
+    // 生成建议
+    generateAdvice(result);
+    
+    // 显示结果
+    document.getElementById('resultSection').classList.add('show');
+    document.getElementById('resultSection').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function generateFactors(result) {
+    const a = result.answers;
+    const factors = [
+      { 
+        icon: '💝', 
+        name: '感情基础', 
+        desc: `${['不到3个月','3-6个月','6-12个月','1-2年','2年以上'][a.duration-1]} · ${['一般','还行','不错','很好','非常深'][a.peakQuality-1]}`,
+        score: (a.duration + a.peakQuality) >= 7 ? '+15%' : (a.duration + a.peakQuality) >= 5 ? '+8%' : '+3%',
+        type: (a.duration + a.peakQuality) >= 6 ? 'positive' : 'neutral'
+      },
+      { 
+        icon: '💔', 
+        name: '分手原因', 
+        desc: `${['出轨实锤','出轨苗头','性格不合','异地','家庭反对','规划不同','感情淡了','压力大'][a.breakupReason-1]} · ${['对方决绝','对方犹豫','我提的','和平','冲动'][a.initiator-1]}`,
+        score: a.breakupReason <= 2 ? '-15%' : a.breakupReason === 7 ? '-10%' : '-5%',
+        type: a.breakupReason <= 2 || a.breakupReason === 7 ? 'negative' : 'neutral'
+      },
+      { 
+        icon: '📱', 
+        name: '当前互动', 
+        desc: `${['全我主动','我多','差不多','他多','全他'][a.initiative-1]} · ${['冷淡','客气','正常','热情','秒回'][a.response-1]}`,
+        score: (a.initiative + a.response) >= 7 ? '+12%' : (a.initiative + a.response) >= 5 ? '+5%' : '-5%',
+        type: (a.initiative + a.response) >= 6 ? 'positive' : (a.initiative + a.response) >= 4 ? 'neutral' : 'negative'
+      },
+      { 
+        icon: '🔍', 
+        name: '深层信号', 
+        desc: `${['无暗示','偶尔','有些','明显','很直接'][a.socialHints-1]} · ${['有新对象','暧昧中','不确定','应该没有','确定没有'][a.newPerson-1]}`,
+        score: a.newPerson <= 2 ? '-12%' : a.socialHints >= 4 ? '+8%' : '+2%',
+        type: a.newPerson <= 2 ? 'negative' : a.socialHints >= 3 ? 'positive' : 'neutral'
+      },
+      { 
+        icon: '🌱', 
+        name: '你的状态', 
+        desc: `改变${['无','想改','在改','基本解决','脱胎换骨'][a.personalChange-1]} · ${['执念','习惯','试试','想复合','非他不可'][a.trueDesire-1]}`,
+        score: a.personalChange >= 4 ? '+10%' : a.personalChange >= 3 ? '+5%' : '+0%',
+        type: a.personalChange >= 4 ? 'positive' : 'neutral'
+      }
+    ];
+    
+    const html = factors.map(f => `
+      <div class="factor-item">
+        <div class="factor-icon factor-${f.type}">${f.icon}</div>
+        <div class="factor-info">
+          <div class="factor-name">${f.name}</div>
+          <div class="factor-desc">${f.desc}</div>
+        </div>
+        <div class="factor-score score-${f.type === 'positive' ? 'pos' : f.type === 'negative' ? 'neg' : 'neu'}">${f.score}</div>
+      </div>
+    `).join('');
+    
+    document.getElementById('factorsSection').innerHTML = html;
+  }
+
+  function generateAdvice(result) {
+    const a = result.answers;
+    const advice = [];
+    
+    // 基于概率的建议
+    if (result.mean > 65) {
+      advice.push('概率较高，建议主动创造一次深度沟通的机会。选择一个轻松的环境，坦诚但不压迫地表达你的想法。');
+    } else if (result.mean > 45) {
+      advice.push('概率中等，建议先通过日常互动重建舒适感。不要急于推进关系，让对方感受到你的改变而不是听到你的承诺。');
+    } else if (result.mean > 30) {
+      advice.push('概率偏低，建议先以朋友身份相处。把重心放在自我成长上，当你状态更好时，对方自然会被吸引。');
+    } else {
+      advice.push('概率较低，建议认真考虑是否值得继续投入。有时候放手不是失败，而是给彼此更好的机会。');
+    }
+    
+    // 基于关键因子的建议
+    if (result.keyFactor === '当前互动') {
+      if (a.initiative <= 2) {
+        advice.push('你主动太多可能会让对方有压力。试着退一步，给他空间来想念你、主动找你。');
+      }
+      if (a.response <= 2) {
+        advice.push('他回复冷淡，可能还在犹豫或已经放下。建议先暂停主动联系，观察他的反应。');
+      }
+    }
+    
+    if (result.keyFactor === '感情基础') {
+      advice.push('你们的感情基础是最大优势。找机会唤起共同的美好回忆，但不要刻意，要自然。');
+    }
+    
+    if (result.keyFactor === '分手原因') {
+      if (a.breakupReason === 1) {
+        advice.push('出轨是严重的信任伤害，复合需要更长时间重建信任。确保对方真心悔改，你也真的能放下。');
+      } else if (a.breakupReason === 7) {
+        advice.push('感情淡了说明吸引力下降。你需要展示一个全新的、更有魅力的自己，而不是重复过去的模式。');
+      }
+    }
+    
+    if (result.keyFactor === '深层信号') {
+      if (a.newPerson <= 2) {
+        advice.push('对方可能有新对象，这是最大的变量。建议先确认这一点，不要在没有希望的事情上消耗自己。');
+      } else if (a.socialHints >= 3) {
+        advice.push('他在社交平台发暗示内容，说明还在想你。这是好信号，但不要过度解读，保持平常心。');
+      }
+    }
+    
+    // 基于个人状态的建议
+    if (a.personalChange <= 2) {
+      advice.push('你提到改变还不够明显。复合的前提是你真的不一样了，否则历史会重演。先专注于自我提升。');
+    }
+    
+    if (a.trueDesire <= 2) {
+      advice.push('你的动机更多是执念或习惯，而不是真正的爱。建议先理清自己的感受，不要为了复合而复合。');
+    }
+    
+    const html = advice.map((item, i) => `
+      <div class="advice-item">
+        <div class="advice-num">${i + 1}</div>
+        <div class="advice-text">${item}</div>
+      </div>
+    `).join('');
+    
+    document.getElementById('adviceList').innerHTML = html;
+    
+    // 风险提示
+    const warnings = [];
+    if (a.newPerson <= 2) warnings.push('对方可能有新对象，建议先确认这一点再投入感情。');
+    if (a.breakupReason === 1) warnings.push('出轨造成的信任伤害很难修复，复合后可能仍有阴影。');
+    if (a.timeApart >= 4 && a.contact <= 2) warnings.push('分开时间较长且联系少，对方可能已经习惯单身生活。');
+    if (a.trueDesire === 1) warnings.push('你的动机可能更多是执念，建议先处理好自己的情绪。');
+    
+    if (warnings.length > 0) {
+      document.getElementById('warningBox').style.display = 'block';
+      document.getElementById('warningText').textContent = warnings.join(' ');
+    }
+  }
+
+  function resetAll() {
+    Object.keys(answers).forEach(k => delete answers[k]);
+    document.querySelectorAll('.option-btn').forEach(b => b.classList.remove('selected'));
+    document.querySelectorAll('.step').forEach((s, i) => {
+      s.classList.remove('active', 'completed');
+      if (i === 0) s.classList.add('active');
+    });
+    document.querySelectorAll('.section').forEach((sec, i) => {
+      sec.classList.remove('active');
+      if (i === 0) sec.classList.add('active');
+    });
+    document.getElementById('resultSection').classList.remove('show');
+    document.getElementById('probBar').style.width = '0%';
+    currentSection = 1;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+</script>
+</body>
+</html>
